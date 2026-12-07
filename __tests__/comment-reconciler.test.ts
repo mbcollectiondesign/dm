@@ -90,6 +90,7 @@ describe("comment polling does not recreate unsafe sends", () => {
         matchAnyWord: false,
         keywords: ["AI"],
         publicReplyEnabled: true,
+        createdAt: new Date(Date.now() - 60 * 60 * 1000),
         instagramAccount: {
           id: "connection",
           instagramId: "owner",
@@ -135,4 +136,30 @@ describe("comment polling does not recreate unsafe sends", () => {
         expect(data.commentId).toBe("new");
     },
   );
+
+  it("ignores comments made before the campaign was created", async () => {
+    mockPrisma.dmLog.findMany.mockResolvedValue([]);
+    readComments.mockResolvedValue([
+      {
+        id: "before-campaign",
+        text: "AI",
+        from: { id: "early-reader" },
+        timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        id: "no-timestamp",
+        text: "AI",
+        from: { id: "unknown-reader" },
+      },
+      {
+        id: "after-campaign",
+        text: "AI",
+        from: { id: "new-reader" },
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+    await reconcileComments();
+    expect(queueAdd).toHaveBeenCalledTimes(1);
+    expect(queueAdd.mock.calls[0][1].commentId).toBe("after-campaign");
+  });
 });

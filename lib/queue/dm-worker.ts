@@ -1142,23 +1142,47 @@ async function processPostback(job: Job<ProcessPostbackJob>): Promise<void> {
     ]))
     .digest("hex");
 
-  // Follow-gate: before revealing the link, verify the user follows. On a
-  // `followcheck:` tap a non-follower gets the prompt again (no quota spent);
-  // on a read fallback a non-follower is silently skipped — the gate must not
-  // be bypassable by just reading the DM and waiting. On a tap, following or
-  // unverifiable (null) falls through and delivers the link — fail-open so a
-  // real follower is never trapped.
+  // Follow-gate: before revealing the link, verify the user follows. Only a
+  // confirmed follow (true) reveals the link. On a `followcheck:` tap anyone
+  // else (false, or unverifiable null) is re-checked and then prompted again
+  // (no quota spent); on a read fallback they are silently skipped. Failing
+  // open on null used to hand the link to non-followers whenever Instagram did
+  // not return the follow status, which defeats the gate.
   if ((isFollowCheck || fallback) && automation.requireFollow) {
+    let unverifiedReason: string | null = null;
     const follows = await getUserFollowStatus({
       context: accessToken,
       recipientId: userId,
+      onUnverified: (reason) => {
+        unverifiedReason = reason;
+      },
     });
     // A read fallback needs a confirmed follow. Instagram only reports follow
     // status once the person has tapped a button (before that it answers
     // "User consent is required", i.e. null), so failing open here handed the
     // link to anyone who read the opening DM and waited, follower or not.
     if (fallback && follows !== true) return;
-    if (follows === false) {
+    if (follows === null) {
+      // Leave a trace so a gate that can never verify is visible, instead of
+      // silently prompting forever.
+      await prisma.operationalEvent
+        .create({
+          data: {
+            workspaceId: automation.workspaceId,
+            source: "WORKER",
+            level: "WARNING",
+            message: "Follow gate could not verify a follow on a button tap",
+            payload: {
+              automationId: automation.id,
+              automationName: automation.name,
+              userId,
+              reason: unverifiedReason,
+            },
+          },
+        })
+        .catch(() => {});
+    }
+    if (follows !== true) {
       if (fallback) return;
 
       // A tap on an opening-DM button is not a claim to follow — most people

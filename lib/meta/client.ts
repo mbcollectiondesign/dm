@@ -311,7 +311,8 @@ export async function sendDirectMessageWithButton(
  */
 export async function getUserFollowStatus(
   auth: MetaAuth,
-  recipientId: string
+  recipientId: string,
+  onUnverified?: (reason: string) => void
 ): Promise<boolean | null> {
   const accessToken = tokenOf(auth);
   const url = new URL(`${instagramGraphBase(auth)}/${recipientId}`);
@@ -322,12 +323,21 @@ export async function getUserFollowStatus(
       method: "GET",
       headers: { Authorization: `Bearer ${accessToken}` },
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      onUnverified?.(`HTTP ${response.status}: ${body.slice(0, 500)}`);
+      return null;
+    }
     const data = await response.json();
-    return typeof data?.is_user_follow_business === "boolean"
-      ? data.is_user_follow_business
-      : null;
-  } catch {
+    if (typeof data?.is_user_follow_business === "boolean") {
+      return data.is_user_follow_business;
+    }
+    onUnverified?.(
+      `is_user_follow_business missing: ${JSON.stringify(data).slice(0, 500)}`
+    );
+    return null;
+  } catch (error) {
+    onUnverified?.(error instanceof Error ? error.message : "request failed");
     return null;
   }
 }

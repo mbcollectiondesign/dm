@@ -5,12 +5,15 @@ import type { InstagramContext, ZernioContext } from "./context";
 export async function getUserFollowStatus({
   context,
   recipientId,
+  onUnverified,
 }: {
   context: InstagramContext;
   recipientId: string;
+  // Called with Meta's reason when the follow status cannot be read.
+  onUnverified?: (reason: string) => void;
 }): Promise<boolean | null> {
   if (context.provider === "META")
-    return meta.getUserFollowStatus(context, recipientId);
+    return meta.getUserFollowStatus(context, recipientId, onUnverified);
   try {
     const result = await zernioRequest<{ isFollower: boolean | null }>({
       apiKey: context.apiKey,

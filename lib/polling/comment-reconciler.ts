@@ -80,6 +80,7 @@ export async function reconcileComments(): Promise<void> {
       wholeWordMatch: true,
       publicReplyEnabled: true,
       workspaceId: true,
+      createdAt: true,
       instagramAccount: {
         select: {
           id: true,
@@ -99,9 +100,12 @@ export async function reconcileComments(): Promise<void> {
   const tokenCache = new Map<string, InstagramContext | null>();
 
   for (const automation of automations) {
+    // Never act on comments made before the campaign existed: those people
+    // were handled by hand (or by another tool) and already have the link.
+    const campaignSinceMs = Math.max(sinceMs, automation.createdAt.getTime());
     const stat = await sweepCampaign({
       automation: automation,
-      sinceMs: sinceMs,
+      sinceMs: campaignSinceMs,
       tokenCache: tokenCache,
     }).catch(
       (error): SweepStat => ({
@@ -211,6 +215,8 @@ async function sweepCampaign({
     const needsAction = comments.filter((c) => {
       const authorId = c.from?.id;
       if (!authorId || authorId === account.instagramId) return false;
+      // A comment with no timestamp cannot be shown to be new; skip it.
+      if (!c.timestamp || !(Date.parse(c.timestamp) >= sinceMs)) return false;
 
       const matched = automation.matchAnyWord
         ? true
