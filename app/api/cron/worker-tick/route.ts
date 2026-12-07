@@ -25,7 +25,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const TIME_BUDGET_MS = 45_000;
+// Stay well under cron-job.org's 30-second request timeout.
+const TIME_BUDGET_MS = 20_000;
 const IDLE_CHECKS_TO_STOP = 2;
 const CHECK_EVERY_MS = 1_000;
 const POLL_LOCK_KEY = "worker-tick:poll-lock";
