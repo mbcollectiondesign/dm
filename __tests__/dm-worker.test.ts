@@ -1875,7 +1875,7 @@ describe("DM Worker — follow-gate re-check", () => {
     );
   });
 
-  it("never sends the link on a tap when follow status cannot be verified", async () => {
+  it("sends the link on a tap when follow status cannot be verified, and records it", async () => {
     mockPrisma.automation.findFirst.mockResolvedValue(gated);
     mockGetUserFollowStatus.mockResolvedValue(null);
 
@@ -1887,12 +1887,16 @@ describe("DM Worker — follow-gate re-check", () => {
       })
     );
 
-    // Unverifiable is treated like "not following": re-checked, no link.
-    expect(mockSendDirectMessage).not.toHaveBeenCalled();
-    expect(mockQueueAdd).toHaveBeenCalledWith(
+    // Unified login cannot read follow status, so an unverifiable tap fails open.
+    expect(mockQueueAdd).not.toHaveBeenCalledWith(
       "process-postback",
-      expect.objectContaining({ followRecheck: true, userId: "commenter_999" }),
-      expect.objectContaining({ delay: expect.any(Number) })
+      expect.objectContaining({ followRecheck: true }),
+      expect.anything()
+    );
+    expect(mockPrisma.operationalEvent.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ level: "WARNING" }),
+      })
     );
   });
 

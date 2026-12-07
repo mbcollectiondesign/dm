@@ -1142,12 +1142,13 @@ async function processPostback(job: Job<ProcessPostbackJob>): Promise<void> {
     ]))
     .digest("hex");
 
-  // Follow-gate: before revealing the link, verify the user follows. Only a
-  // confirmed follow (true) reveals the link. On a `followcheck:` tap anyone
-  // else (false, or unverifiable null) is re-checked and then prompted again
-  // (no quota spent); on a read fallback they are silently skipped. Failing
-  // open on null used to hand the link to non-followers whenever Instagram did
-  // not return the follow status, which defeats the gate.
+  // Follow-gate: before revealing the link, verify the user follows. On a
+  // `followcheck:` tap a confirmed non-follower (false) is re-checked and then
+  // prompted again (no quota spent); unverifiable (null) falls through and
+  // delivers the link, fail-open, because Unified login tokens cannot read
+  // is_user_follow_business at all (Meta answers #9010) and failing closed
+  // would mean nobody ever gets the link. On a read fallback anything but a
+  // confirmed follow is silently skipped.
   if ((isFollowCheck || fallback) && automation.requireFollow) {
     let unverifiedReason: string | null = null;
     const follows = await getUserFollowStatus({
@@ -1171,7 +1172,7 @@ async function processPostback(job: Job<ProcessPostbackJob>): Promise<void> {
             workspaceId: automation.workspaceId,
             source: "WORKER",
             level: "WARNING",
-            message: "Follow gate could not verify a follow on a button tap",
+            message: "Follow gate could not verify a follow; sent the link anyway",
             payload: {
               automationId: automation.id,
               automationName: automation.name,
@@ -1182,7 +1183,7 @@ async function processPostback(job: Job<ProcessPostbackJob>): Promise<void> {
         })
         .catch(() => {});
     }
-    if (follows !== true) {
+    if (follows === false) {
       if (fallback) return;
 
       // A tap on an opening-DM button is not a claim to follow — most people
