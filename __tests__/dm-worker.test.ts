@@ -1445,6 +1445,27 @@ describe("DM Worker — DM keyword trigger", () => {
     expect(mockSendPrivateReply).not.toHaveBeenCalled();
   });
 
+  it("should ask for an exact keyword match and ignore 'any word' in DMs", async () => {
+    mockPrisma.automation.findMany.mockResolvedValue([
+      { ...dmTriggerAutomation, matchAnyWord: true },
+    ]);
+    mockMatchKeywords.mockReturnValue({ matched: false, matchedKeyword: null });
+
+    const processor = getProcessor();
+    await processor(
+      createMockMessageJob({ messageText: "me quiero mudar a miami, como hago?" })
+    );
+
+    expect(mockMatchKeywords).toHaveBeenCalledWith(
+      "me quiero mudar a miami, como hago?",
+      dmTriggerAutomation.keywords,
+      dmTriggerAutomation.wholeWordMatch,
+      true
+    );
+    expect(mockSendDirectMessage).not.toHaveBeenCalled();
+    expect(mockSendDirectMessageWithLinkButton).not.toHaveBeenCalled();
+  });
+
   it("should not reply when the DM text matches no keyword", async () => {
     mockMatchKeywords.mockReturnValue({ matched: false, matchedKeyword: null });
 
