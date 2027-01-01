@@ -301,3 +301,24 @@ describe("matchKeywords — diacritics", () => {
     expect(matchKeywords("иод", ["йод"], true).matched).toBe(false);
   });
 });
+
+describe("matchKeywords — exact match (DM triggers)", () => {
+  it("matches when the message is just the keyword", () => {
+    expect(matchKeywords("miami", ["miami"], true, true).matched).toBe(true);
+    expect(matchKeywords("  MIAMI!! 🌴", ["miami"], true, true).matched).toBe(true);
+    expect(matchKeywords("Miámi.", ["miami"], true, true).matched).toBe(true);
+    expect(matchKeywords("Sola en NY", ["sola en ny"], true, true).matched).toBe(true);
+  });
+
+  it("does not match a sentence that only mentions the keyword", () => {
+    expect(
+      matchKeywords(
+        "hola como estas me quiero mudar a miami como hago?",
+        ["miami"],
+        true,
+        true
+      ).matched
+    ).toBe(false);
+    expect(matchKeywords("miami por favor", ["miami"], true, true).matched).toBe(false);
+  });
+});

@@ -1504,13 +1504,18 @@ async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
   const dedupeId = `dm:${messageId}`;
 
   for (const automation of automations) {
-    const matchResult = automation.matchAnyWord
-      ? { matched: true, matchedKeyword: null }
-      : matchKeywords(
-          messageText,
-          automation.keywords,
-          automation.wholeWordMatch
-        );
+    // A DM triggers a campaign only when the message is just the keyword
+    // (ignoring case, accents, punctuation and emojis). People write whole
+    // sentences in DMs ("hola, me quiero mudar a miami, cómo hago?") that
+    // mention the keyword without asking for the link, and those must get no
+    // automatic reply. "Any word" never applies to DMs for the same reason:
+    // it would answer every conversation in the inbox.
+    const matchResult = matchKeywords(
+      messageText,
+      automation.keywords,
+      automation.wholeWordMatch,
+      true
+    );
 
     if (!matchResult.matched) continue;
 
